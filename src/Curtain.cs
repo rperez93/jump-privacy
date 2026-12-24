@@ -22,21 +22,34 @@ using System.Threading;
 using System.Windows.Forms;
 
 namespace JumpPrivacy {
-  public class Pane : Form {
+  // ShowInTaskbar=false makes WinForms assign a hidden owner to a top-level
+  // form. During display changes that can also move it to the owner's monitor.
+  // Keep the default ShowInTaskbar property and exclude both windows from
+  // the shell at creation time, without a second owner/monitor transition.
+  public abstract class CurtainForm : Form {
+    const int WS_EX_APPWINDOW = 0x40000, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
+    protected override CreateParams CreateParams { get {
+      var cp = base.CreateParams;
+      cp.ExStyle = (cp.ExStyle & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+      return cp;
+    } }
+    protected override bool ShowWithoutActivation { get { return true; } }
+  }
+
+  public class Pane : CurtainForm {
     [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint a);
     [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr h, out uint a);
     [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
     public uint Affinity { get; private set; }
     public Pane(Rectangle b) {
-      FormBorderStyle = FormBorderStyle.None; BackColor = Color.Black; ShowInTaskbar = false;
+      FormBorderStyle = FormBorderStyle.None; BackColor = Color.Black;
       StartPosition = FormStartPosition.Manual; Bounds = b; TopMost = true;
     }
     protected override CreateParams CreateParams { get {
       var cp = base.CreateParams;
-      cp.ExStyle |= 0x80 | 0x20 | 0x80000 | 0x08000000 | 0x8;   // TOOLWINDOW | TRANSPARENT | LAYERED | NOACTIVATE | TOPMOST
+      cp.ExStyle |= 0x20 | 0x80000 | 0x8;   // TRANSPARENT | LAYERED | TOPMOST
       return cp; } }
-    protected override bool ShowWithoutActivation { get { return true; } }
     protected override void OnHandleCreated(EventArgs e) {
       base.OnHandleCreated(e);
       SetLayeredWindowAttributes(Handle, 0, 255, 2);             // LWA_ALPHA, fully opaque
@@ -45,7 +58,7 @@ namespace JumpPrivacy {
     }
   }
 
-  public class Host : Form {                                     // invisible owner: hotkey, display changes, ticking
+  public class Host : CurtainForm {                              // invisible controller: hotkey, display changes, ticking
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
@@ -66,12 +79,10 @@ namespace JumpPrivacy {
 
     public Host(EventWaitHandle stopEvent, uint mod, uint vk) {
       stop = stopEvent; hkMod = mod; hkVk = vk;
-      ShowInTaskbar = false; FormBorderStyle = FormBorderStyle.None; Opacity = 0; Size = new Size(1, 1);
+      FormBorderStyle = FormBorderStyle.None; Opacity = 0; Size = new Size(1, 1);
       StartPosition = FormStartPosition.Manual; Location = new Point(-32000, -32000);
       tick.Interval = 500; tick.Tick += (s, e) => Tick();
     }
-    protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle |= 0x80 | 0x08000000; return cp; } }
-    protected override bool ShowWithoutActivation { get { return true; } }
     protected override void OnLoad(EventArgs e) {
       base.OnLoad(e);
       if (stop.WaitOne(0)) { Reason = "stop"; BeginInvoke((Action)Close); return; }   // an `off` that beat us here

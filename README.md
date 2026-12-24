@@ -21,7 +21,13 @@ Panic hotkey while the curtain is up: **Ctrl+Alt+Shift+P** (typeable from an iPa
   `state.json` before anything is dimmed. Every exit restores them, and so does the next `event` or `off` after a
   crash or reboot. A value that fails to restore is kept for the next attempt.
 - **Follows mode changes.** Jump switches the display mode after connecting. The curtain re-reads the monitor
-  layout every 500 ms and on `WM_DISPLAYCHANGE`, moving panes in place.
+  layout every 500 ms and on `WM_DISPLAYCHANGE`, moving panes in place. The controller and each pane
+  use ownerless tool windows. This keeps them off the taskbar without attaching them to a hidden
+  owner when Windows changes display adapters.
+
+  Run `powershell.exe -NoProfile -File tests\Test-Curtain.ps1` from the checkout on a Windows desktop
+  to verify ownership, styles and capture exclusion using hidden handles. The test leaves the active
+  session and lock settings alone.
 - **Virtual monitors are never covered.** Jump's own IddCx display, or any indirect display, gets no pane.
   Only paths on a real connector (HDMI, DisplayPort, eDP, …) count as physical.
 - **Listener.** The `JumpPrivacyWatch` scheduled task runs `JumpPrivacy.ps1 event` on every Application-log entry
