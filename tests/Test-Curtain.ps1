@@ -7,6 +7,19 @@ Add-Type -Name WindowTest -Namespace Tests -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr window, uint what);
 [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr window, int index);
 '@
+# The virtual adapter can have a generic target with a physical connector.
+$targets = [Collections.Generic.List[JumpPrivacy.Displays+Target]]::new()
+$jump = [Collections.Generic.HashSet[string]]::new()
+[void]$jump.Add('virtual')
+[void]$jump.Add('clone')
+foreach ($name in 'virtual','external','clone','clone') {
+  $targets.Add([JumpPrivacy.Displays+Target]@{ Gdi=$name; Physical=$true })
+}
+[JumpPrivacy.Displays]::ExcludeJumpSources($targets,$jump)
+if ($targets[0].Physical -or !$targets[1].Physical -or !$targets[2].Physical -or !$targets[3].Physical) {
+  throw 'Virtual adapter exclusion or physical/clone protection failed'
+}
+'Virtual adapter, physical monitor and cloned source checks passed'
 $event = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::ManualReset)
 $controller = [JumpPrivacy.Host]::new($event, 0, 0)
 $pane = [JumpPrivacy.Pane]::new([Drawing.Rectangle]::new(-32000, -32000, 16, 16))
