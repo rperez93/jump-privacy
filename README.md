@@ -29,7 +29,9 @@ Panic hotkey while the curtain is up: **Ctrl+Alt+Shift+P** (typeable from an iPa
   to verify ownership, styles and capture exclusion using hidden handles. The test leaves the active
   session and lock settings alone.
 - **Virtual monitors are never covered.** Jump's own IddCx display, or any indirect display, gets no pane.
-  Only paths on a real connector (HDMI, DisplayPort, eDP, …) count as physical.
+  The curtain checks the connector and monitor name as well as the active Jump adapter,
+  since a virtual screen can advertise a generic monitor on a physical connector.
+  A cloned source with a physical target keeps its curtain.
 - **Listener.** The `JumpPrivacyWatch` scheduled task runs `JumpPrivacy.ps1 event` on every Application-log entry
   from provider "Jump Desktop Connect" and at logon. `event` restores any leftover brightness snapshot. Then, if
   `auto` is true, it raises or drops the curtain from the session state in the log. A session is open if it has an

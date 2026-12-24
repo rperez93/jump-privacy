@@ -151,7 +151,36 @@ namespace JumpPrivacy {
     // UDI ext/embedded, SDTV dongle, internal. Miracast (15) and indirect wired/virtual (16/17) are not.
     static readonly HashSet<uint> Connectors = new HashSet<uint> { 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 0x80000000 };
 
+    // Some Jump drivers advertise a conventional connector and a generic
+    // monitor. Identify the adapter independently of the target's EDID.
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DisplayDevice {
+      public int size;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string gdi;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string adapter;
+      public uint flags;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string id;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string key;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool EnumDisplayDevices(string device, uint index, ref DisplayDevice info, uint flags);
+
+    static HashSet<string> JumpSources() {
+      var sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      for (uint i = 0; ; i++) {
+        var d = new DisplayDevice(); d.size = Marshal.SizeOf(d);
+        if (!EnumDisplayDevices(null, i, ref d, 0)) return sources;
+        if ((d.flags & 1) != 0 && string.Equals(d.adapter, "Jump Desktop Virtual Monitor", StringComparison.OrdinalIgnoreCase))
+          sources.Add(d.gdi);
+      }
+    }
+
     public class Target { public string Gdi, Name, Path; public uint Tech; public bool Physical; }
+    public static void ExcludeJumpSources(List<Target> targets, HashSet<string> jump) {
+      // Never drop coverage on a cloned source with a possible physical sink.
+      foreach (var t in targets)
+        if (jump.Contains(t.Gdi) && targets.Count(other => other.Gdi == t.Gdi) == 1) t.Physical = false;
+    }
     public static List<Target> Targets() {
       var r = new List<Target>(); uint np, nm;
       if (GetDisplayConfigBufferSizes(2, out np, out nm) != 0) return r;
@@ -165,6 +194,7 @@ namespace JumpPrivacy {
         r.Add(new Target { Gdi = s.gdi, Name = t.friendly, Path = t.path, Tech = p[i].targetInfo.outputTechnology,
                            Physical = Connectors.Contains(p[i].targetInfo.outputTechnology) && !virt });
       }
+      if (r.Count > 0) ExcludeJumpSources(r, JumpSources());
       return r;
     }
     // GDI device name -> desktop rectangle (physical pixels under per-monitor-v2 awareness), physical monitors only.
